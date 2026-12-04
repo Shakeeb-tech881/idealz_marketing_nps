@@ -3,11 +3,13 @@ import { formatNps } from "@/lib/nps";
 /** Semi-circular NPS gauge (−100…+100). Shows N/A when there are no responses. */
 export function NpsGauge({ nps, size = 220, label = "Net Promoter Score" }: { nps: number | null; size?: number; label?: string }) {
   const w = size;
-  const h = size * 0.62;
   const cx = w / 2;
   const cy = size * 0.55;
   const r = size * 0.42;
   const stroke = size * 0.085;
+  // The −100 / +100 labels sit just under the rounded ends of the arc; leave room for them.
+  const endLabelY = cy + stroke / 2 + 14;
+  const h = endLabelY + 4;
   const angle = (v: number) => Math.PI * (1 - (v + 100) / 200); // -100 → π (left), 100 → 0 (right)
   const pt = (v: number, rad = r) => [cx + rad * Math.cos(angle(v)), cy - rad * Math.sin(angle(v))] as const;
   const arc = (from: number, to: number) => {
@@ -34,13 +36,13 @@ export function NpsGauge({ nps, size = 220, label = "Net Promoter Score" }: { np
         <text x={cx} y={cy - r * 0.12} textAnchor="middle" className="tabular" style={{ fontSize: size * 0.2, fontWeight: 650, fill: "var(--foreground)" }}>
           {formatNps(nps)}
         </text>
-        <text x={cx - r} y={cy + stroke * 1.1} textAnchor="middle" style={{ fontSize: 11, fill: "var(--muted-foreground)" }}>
+        <text x={cx - r} y={endLabelY} textAnchor="middle" style={{ fontSize: 11, fill: "var(--muted-foreground)" }}>
           −100
         </text>
         <text x={cx} y={cy - r - stroke * 0.85} textAnchor="middle" style={{ fontSize: 11, fill: "var(--muted-foreground)" }}>
           0
         </text>
-        <text x={cx + r} y={cy + stroke * 1.1} textAnchor="middle" style={{ fontSize: 11, fill: "var(--muted-foreground)" }}>
+        <text x={cx + r} y={endLabelY} textAnchor="middle" style={{ fontSize: 11, fill: "var(--muted-foreground)" }}>
           +100
         </text>
       </svg>
