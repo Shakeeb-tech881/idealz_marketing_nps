@@ -119,7 +119,7 @@ function ManagerPanel({ managers }: { managers: ManagerScore[] }) {
     <Panel
       className="mb-4"
       title={<span className="inline-flex items-center gap-2"><UserCog className="size-4 text-series-1" aria-hidden /> Branch managers – {MANAGER_WEIGHTS.branch}% branch + {MANAGER_WEIGHTS.own}% own sales</span>}
-      description={`Branch result (below) counts ${MANAGER_WEIGHTS.branch}%. Own sales count ${MANAGER_WEIGHTS.own}%: the manager's own visits scored exactly like a sales rep, compared with the branch's graded reps (the whole company's when the branch has fewer than two). Then ${LEAVE_PENALTY_PER_DAY} points off per day of the manager's sudden leave without proof (at most ${MAX_LEAVE_PENALTY}). A grade needs both parts.`}
+      description={`Branch result (below) counts ${MANAGER_WEIGHTS.branch}%. Own sales count ${MANAGER_WEIGHTS.own}%: the manager's own visits scored exactly like a sales rep, compared with the branch's graded reps (the whole company's when the branch has fewer than two). Then ${LEAVE_PENALTY_PER_DAY} points off per day of the manager's sudden leave without proof (at most ${MAX_LEAVE_PENALTY}). While only one branch is recording visits there is no branch result yet, so the grade is temporary and based on own sales only (marked “Own sales only”).`}
       bodyClassName="px-0 pb-0"
     >
       <div className="overflow-x-auto">
@@ -155,7 +155,14 @@ function ManagerPanel({ managers }: { managers: ManagerScore[] }) {
                   <p className="text-xs text-muted-foreground">{m.branchName}{m.own?.comparedWith ? ` · own sales vs ${m.own.comparedWith === "branch" ? "branch reps" : "company reps"}` : ""}</p>
                   {m.note && <p className="mt-1 max-w-72 text-xs text-muted-foreground italic">{m.note}</p>}
                 </TableCell>
-                <TableCell className="text-center">{m.status === "low_activity" ? <LowActivityBadge /> : <GradeBadge grade={m.grade} />}</TableCell>
+                <TableCell className="text-center">
+                  {m.status === "low_activity" ? <LowActivityBadge /> : <GradeBadge grade={m.grade} />}
+                  {m.basis === "own_only" && (
+                    <p className="mt-1 text-[10px] font-medium whitespace-nowrap text-[#8a5f00]" title="Temporary: no branch result yet, so this grade is from the manager's own sales only">
+                      Own sales only
+                    </p>
+                  )}
+                </TableCell>
                 <TableCell className="text-right font-semibold tabular" title={m.penalty && m.scoreBeforePenalty !== null ? `${fmt(m.scoreBeforePenalty, 1)} before the leave penalty` : undefined}>{fmt(m.score, 1)}</TableCell>
                 <TableCell className="text-right tabular">{fmt(m.branchScore, 1)}</TableCell>
                 <TableCell className="text-right tabular">{fmt(m.ownScore, 1)}</TableCell>
