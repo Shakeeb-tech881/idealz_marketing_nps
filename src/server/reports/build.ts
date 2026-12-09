@@ -338,7 +338,7 @@ export async function buildReport(
           rank: m.grade ? ++rank : "",
           manager: m.name,
           branch: m.branchName,
-          grade: m.grade ?? (m.status === "low_activity" ? "LOW ACTIVITY" : "Not graded"),
+          grade: m.grade ? (m.basis === "own_only" ? `${m.grade} (own sales only)` : m.grade) : m.status === "low_activity" ? "LOW ACTIVITY" : "Not graded",
           score: m.score,
           branch_score: m.branchScore,
           own_score: m.ownScore,
