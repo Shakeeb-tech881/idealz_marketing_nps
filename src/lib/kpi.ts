@@ -290,6 +290,8 @@ export const MIN_BRANCHES_TO_GRADE = 2;
 export type BranchScore = RepScore & Pick<BranchKpiTotals, "managers" | "staffCount" | "staffDays" | "managerLeave"> & {
   /** Why there is no grade yet, when it isn't low activity (e.g. only one branch is live). */
   note: string | null;
+  /** True when this branch has enough visits but no other branch to be compared with yet. */
+  awaitingOtherBranches: boolean;
 };
 
 /**
@@ -367,7 +369,7 @@ export function scoreBranches(rows: BranchKpiTotals[], opts: { minFeedbackSample
   const comparable = rows.filter((r) => r.visits >= minVisits).length;
   return scored.map((s, i) => {
     const extra = { managers: rows[i].managers, staffCount: rows[i].staffCount, staffDays: rows[i].staffDays, managerLeave: rows[i].managerLeave };
-    if (s.status === "low_activity" || comparable >= MIN_BRANCHES_TO_GRADE) return { ...s, ...extra, note: null };
+    if (s.status === "low_activity" || comparable >= MIN_BRANCHES_TO_GRADE) return { ...s, ...extra, note: null, awaitingOtherBranches: false };
     // One live branch has nothing to be compared with: matching "the average branch" would always give 75.
     // Show its results, but no grade until a second branch is recording visits.
     const components = { ...s.components, phones: null, accessories: null, conversion: null, reviews: null };
@@ -383,6 +385,7 @@ export function scoreBranches(rows: BranchKpiTotals[], opts: { minFeedbackSample
       comparedWith: null,
       recordingRate: null,
       note: `Not graded yet: branches are compared with each other, so grades start when a second branch records ${minVisits}+ visits.`,
+      awaitingOtherBranches: true,
     };
   });
 }
@@ -404,7 +407,8 @@ export function scoreBranches(rows: BranchKpiTotals[], opts: { minFeedbackSample
 export const MANAGER_WEIGHTS = { branch: 70, own: 30 } as const;
 
 /**
- * graded             – A+ … Fail
+ * graded             – A+ … Fail (see `basis`: normally 70% branch + 30% own; own sales only while
+ *                      the branch has no other branch to be compared with)
  * waiting_for_branch – the branch result has no grade yet (e.g. only one branch is live, or the branch is low activity)
  * low_activity       – fewer than MIN_GRADED_VISITS of the manager's own tracked visits
  * insufficient_data  – own visits are enough, but too few own KPIs can be measured
@@ -437,7 +441,13 @@ export interface ManagerScore {
   own: RepScore | null;
   /** Own-sales score 0–100 before any leave penalty. */
   ownScore: number | null;
-  /** 70% branch + 30% own, before the leave penalty. */
+  /**
+   * What the grade is built from: "branch_and_own" = 70% branch + 30% own (the normal case);
+   * "own_only" = a temporary grade from own sales alone while only one branch is recording visits.
+   * Null when there is no grade.
+   */
+  basis: "branch_and_own" | "own_only" | null;
+  /** The score before the leave penalty (70/30, or own sales alone when basis is "own_only"). */
   scoreBeforePenalty: number | null;
   penalty: number;
   score: number | null;
@@ -498,7 +508,10 @@ export function scoreManagers(
       reasons.push(why);
     };
     if (!t) flag("no_employee", "Own sales can't be counted: link this login to an employee record (Users → Edit).");
-    if (branchScore === null) {
+    // Only one branch is recording visits, so there is no branch result to weigh yet:
+    // grade the manager on their own sales alone for now, and say so.
+    const ownOnly = branchScore === null && !!branch?.awaitingOtherBranches && !!t;
+    if (branchScore === null && !ownOnly) {
       flag(
         "waiting_for_branch",
         !branch
@@ -511,11 +524,26 @@ export function scoreManagers(
     if (own?.status === "low_activity") flag("low_activity", `Own sales: ${own.visits} tracked visit${own.visits === 1 ? "" : "s"}, needs ${minVisits}.`);
     else if (own && ownScore === null) flag("insufficient_data", "Own sales: not enough measurable KPIs yet.");
 
-    if (status !== "graded" || branchScore === null || ownScore === null) {
-      return { ...base, status, note: reasons.join(" "), own, ownScore, scoreBeforePenalty: null, score: null, grade: null };
+    if (status !== "graded" || ownScore === null || (branchScore === null && !ownOnly)) {
+      return { ...base, status, note: reasons.join(" "), own, ownScore, basis: null, scoreBeforePenalty: null, score: null, grade: null };
     }
-    const before = combineManagerScore(branchScore, ownScore);
+    if (ownOnly) {
+      const before = round1(ownScore);
+      const score = round1(Math.max(0, before - penalty));
+      return {
+        ...base,
+        status,
+        note: `Temporary grade from own sales only: the ${MANAGER_WEIGHTS.branch}% branch result starts when a second branch records ${minVisits}+ visits.`,
+        own,
+        ownScore,
+        basis: "own_only" as const,
+        scoreBeforePenalty: before,
+        score,
+        grade: gradeFor(score),
+      };
+    }
+    const before = combineManagerScore(branchScore!, ownScore);
     const score = round1(Math.max(0, before - penalty));
-    return { ...base, status, note: null, own, ownScore, scoreBeforePenalty: before, score, grade: gradeFor(score) };
+    return { ...base, status, note: null, own, ownScore, basis: "branch_and_own" as const, scoreBeforePenalty: before, score, grade: gradeFor(score) };
   });
 }
